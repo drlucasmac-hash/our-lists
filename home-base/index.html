@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Home Base</title>
+<!-- Home Base launcher (Engine Room, thread 'Set up phone remote control and one-click OKs', Nov 2026).
+     Only job: give Home Base a real phone app icon that fills the round bubble.
+     Opened from the installed icon it goes straight to the Home Base web app (Delbrook sign-in still required there). -->
+<link rel="manifest" href="manifest.webmanifest?v=1">
+<link rel="icon" type="image/png" sizes="48x48" href="favicon-48.png">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon-180.png">
+<meta name="theme-color" content="#1f8f9c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Home Base">
+<style>
+  :root { --bg:#1f8f9c; --bg2:#0f6f7c; --ink:#fff; }
+  [hidden] { display:none !important; }
+  html,body { margin:0; height:100%; }
+  body { background:linear-gradient(135deg,var(--bg),var(--bg2)); color:var(--ink); font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+         display:flex; align-items:center; justify-content:center; text-align:center; padding:24px 16px; box-sizing:border-box; }
+  main { max-width:360px; }
+  img { width:112px; height:112px; border-radius:28px; box-shadow:0 6px 20px rgba(0,0,0,.25); }
+  h1 { font-size:24px; margin:18px 0 6px; }
+  p { margin:0 0 18px; opacity:.92; }
+  a.btn, button { display:inline-block; min-height:48px; padding:0 24px; border-radius:24px; border:0; background:#fff; color:#0f6f7c;
+         font:600 16px system-ui,sans-serif; line-height:48px; text-decoration:none; cursor:pointer; margin:4px; }
+  button.sec { background:transparent; color:#fff; border:2px solid rgba(255,255,255,.7); line-height:44px; }
+  .small { font-size:13px; opacity:.85; margin-top:18px; }
+</style>
+</head>
+<body>
+<main>
+  <img src="icon-192.png" alt="">
+  <h1>Home Base</h1>
+  <p id="msg">Opening Home Base…</p>
+  <div id="btns" hidden>
+    <button id="install" hidden type="button">Add to home screen</button>
+    <a class="btn" id="open" href="#">Open Home Base</a>
+  </div>
+  <p class="small" id="how" hidden>To add it: tap Chrome's ⋮ menu, then <b>Add to home screen</b>, then <b>Install</b>.</p>
+</main>
+<script>
+var HOME = 'https://script.google.com/a/macros/delbrookintegrative.com/s/AKfycbwWmiSUbXQNDVvnBge-6hzFCciBaeTCcMkoo1L2vSJAsDpgkRnJMy0ulllx29yD1oBw/exec';
+document.getElementById('open').href = HOME;
+var standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+var fromIcon = /[?&]launch=app\b/.test(location.search);
+if (standalone || fromIcon) {
+  location.replace(HOME);              // opened from the home-screen icon: go straight in
+} else {
+  document.getElementById('msg').textContent = 'Add Home Base to your home screen for a full-size app icon.';
+  document.getElementById('btns').hidden = false;
+  document.getElementById('how').hidden = false;
+  var deferred = null;
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault(); deferred = e;
+    document.getElementById('install').hidden = false;
+    document.getElementById('how').hidden = true;
+  });
+  document.getElementById('install').onclick = function () {
+    if (!deferred) return;
+    deferred.prompt();
+    deferred.userChoice.then(function () { deferred = null; document.getElementById('install').hidden = true; });
+  };
+}
+</script>
+</body>
+</html>
