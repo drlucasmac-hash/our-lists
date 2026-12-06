@@ -435,12 +435,13 @@ html[data-look="midnight"] .thumb{border-radius:2px;border:1px solid var(--line2
 .chatbar{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 12px}
 .chatbar button{border:2px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-weight:700;font-size:14px;padding:8px 13px;border-radius:999px}
 .privnote{font-size:12.5px;color:var(--muted);margin:2px 4px 10px}
-.tour-bg{position:fixed;inset:0;background:rgba(10,12,20,.45);z-index:80;display:flex;align-items:flex-end;justify-content:center;padding:16px}
-.tour{background:var(--card,#fff);color:var(--ink,#222);border-radius:20px;max-width:420px;width:100%;padding:20px 20px 16px;box-shadow:0 10px 40px rgba(0,0,0,.3);margin-bottom:84px}
+.tour-bg{position:fixed;inset:0;background:rgba(10,12,20,.45);z-index:80;display:flex;align-items:flex-end;justify-content:center;padding:16px;touch-action:none}
+.tour-bg.spot{background:transparent}
+.tour-spot{position:fixed;z-index:0;border-radius:14px;pointer-events:none;box-shadow:0 0 0 4px #fff,0 0 0 8px #ff7a1a,0 0 0 200vmax rgba(10,12,20,.45);transition:all .2s}
+.tour{position:relative;z-index:1;background:var(--card,#fff);color:var(--ink,#222);border-radius:20px;max-width:420px;width:100%;padding:20px 20px 16px;box-shadow:0 10px 40px rgba(0,0,0,.3);margin-bottom:84px}
 .tour h4{margin:0 0 6px;font-size:20px}.tour p{margin:0 0 14px;font-size:15.5px;line-height:1.4}
 .tour .row{display:flex;align-items:center;gap:8px}.tour .dots{flex:1;display:flex;gap:5px}.tour .dots i{width:7px;height:7px;border-radius:4px;background:var(--line,#ddd)}.tour .dots i.on{background:var(--accent,#ff7a1a);width:18px}
 .tour button{border:0;font:inherit;font-weight:800;font-size:15px;padding:10px 16px;border-radius:999px;background:var(--accent,#ff7a1a);color:var(--accent-ink,#fff)}.tour button.skip{background:none;color:var(--muted,#888);font-weight:600}
-.tour-hi{position:relative;z-index:81;box-shadow:0 0 0 4px #fff,0 0 0 8px #ff7a1a !important;border-radius:14px}
 /* GL1.16 bulk gift links: paste many, preview cards, Add all */
 .lnk{background:var(--accent-soft);color:var(--accent);display:none}
 .lnk.on{display:grid}
@@ -466,7 +467,7 @@ html[data-look="midnight"] .thumb{border-radius:2px;border:1px solid var(--line2
   <nav class="tabs" id="tabs"></nav>
 </div>
 <main id="list"></main>
-<div class="ver" id="ver">Our Lists GL1.16 &#xb7; updated Nov 24 2026</div>
+<div class="ver" id="ver">Our Lists GL1.16.1 &#xb7; updated Dec 4 2026</div>
 
 <div class="bar"><form id="f" autocomplete="off">
   <button type="button" class="round mic" id="mic" aria-label="Speak items">
@@ -1239,17 +1240,41 @@ call = function(fn){ var a = [].slice.call(arguments, 1);
 var TOUR = [
   ['Welcome to Our Lists '+E(0x1f44b), 'Shared family lists, meals and gift ideas. Here is a 30 second tour.', null],
   ['Add things', 'Type, or tap the mic and say "milk, eggs and bananas". Shopping sorts itself by aisle.', '.bar'],
-  ['Tick and options', 'Tap an item to tick it off. Tap the three dots to move, rename, pin or remove it.', '#list'],
+  ['Tick and options', 'Tap an item to tick it off. Tap the three dots to move, rename, pin or remove it.', '#list .item, #list'],
   ['Your lists', 'Lists are the tabs across the top. "+ New list" makes one, and "Order" puts them in your order.', '#tabs'],
   ['Gift ideas', 'On gift lists, take a photo, or paste one or many Amazon links with names. You check the cards, then Add all.', '#tabs'],
   ['Just me '+E(0x1f512), 'A private list that stays on this phone only: gifts for each other and private notes.', '#tabs'],
   ['Chat', 'Quick notes about shopping and meals. "I\'m at the store" tells the other person. Turn on email alerts there.', '#tabs'],
   ['Make it yours', 'Tap Style to change the look and colours.', '#lookbtn']];
+/* The tour never lifts page parts above its own layer: it draws a "spotlight" box over the
+   highlighted part instead, so taps can only reach Skip / Next and the demo can never press a
+   real button underneath (Dec 4 2026: step 3 lifted the whole list, Next taps landed on a
+   house-rule x and opened a real "Remove the rule" dialog behind the tour). */
 function tour(force){
   try { if (!force && localStorage.getItem('gl_tour1')) return; } catch(e) {}
-  var i = 0, bg = document.createElement('div'); bg.className = 'tour-bg'; bg.id = 'tourbg'; document.body.appendChild(bg);
-  function hi(sel){ document.querySelectorAll('.tour-hi').forEach(function(x){ x.classList.remove('tour-hi'); }); var el = sel && document.querySelector(sel); if (el){ el.classList.add('tour-hi'); } }
-  function end(){ hi(null); bg.remove(); try { localStorage.setItem('gl_tour1','1'); } catch(e) {} }
+  if ($('tourbg')) return;
+  if ($('dlgbg').classList.contains('open')) $('dlgbg').classList.remove('open');
+  var i = 0, sel = null, bg = document.createElement('div'); bg.className = 'tour-bg'; bg.id = 'tourbg'; document.body.appendChild(bg);
+  function block(e){ if (!e.target.closest('.tour button')) { e.preventDefault(); e.stopPropagation(); } }
+  bg.addEventListener('click', block, true);
+  function pick(s){ if (!s) return null; var parts = s.split(','); for (var k=0;k<parts.length;k++){ var el = document.querySelector(parts[k].trim()); if (el) return el; } return null; }
+  function place(){
+    var sp = bg.querySelector('.tour-spot'), el = pick(sel);
+    if (!el || !el.offsetParent && getComputedStyle(el).position !== 'fixed'){ if (sp) sp.remove(); bg.classList.remove('spot'); return; }
+    var r = el.getBoundingClientRect(), vh = window.innerHeight, vw = window.innerWidth, pad = 6,
+        card = bg.querySelector('.tour'), lim = card ? card.getBoundingClientRect().top - 14 : vh - 8;
+    var top = Math.max(8, r.top - pad), left = Math.max(8, r.left - pad), right = Math.min(vw - 8, r.right + pad), bottom = Math.min(vh - 8, r.bottom + pad);
+    if (top < lim && bottom > lim && r.top < lim - 40) bottom = lim;
+    if (bottom - top < 20 || right - left < 20){ if (sp) sp.remove(); bg.classList.remove('spot'); return; }
+    if (!sp){ sp = document.createElement('div'); sp.className = 'tour-spot'; bg.insertBefore(sp, bg.firstChild); }
+    bg.classList.add('spot');
+    sp.style.top = top+'px'; sp.style.left = left+'px'; sp.style.width = (right-left)+'px'; sp.style.height = (bottom-top)+'px';
+  }
+  function hi(s){ sel = s; var el = pick(s);
+    if (el && el.scrollIntoView && getComputedStyle(el).position !== 'fixed'){ var r = el.getBoundingClientRect(); if (r.top < 0 || r.top > window.innerHeight * 0.5) el.scrollIntoView({block:'start'}); }
+    place(); }
+  function end(){ window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true); bg.remove(); try { localStorage.setItem('gl_tour1','1'); } catch(e) {} }
+  window.addEventListener('resize', place); window.addEventListener('scroll', place, true);
   function draw(){ var t = TOUR[i];
     bg.innerHTML = '<div class="tour"><h4>'+t[0]+'</h4><p>'+esc(t[1])+'</p><div class="row"><div class="dots">'+TOUR.map(function(x,j){ return '<i class="'+(j===i?'on':'')+'"></i>'; }).join('')+'</div>'+
       (i<TOUR.length-1?'<button class="skip" id="tskip">Skip</button>':'')+'<button id="tnext">'+(i<TOUR.length-1?'Next':'Done')+'</button></div></div>';
@@ -1270,7 +1295,7 @@ function askWho(){
 if (!window.GL_NOKEY) { applyTheme(); load(); if (!who) askWho(); }
 setTimeout(function(){ if (!window.GL_NOKEY && KEY) sharedLink(); }, 900);
 setTimeout(function(){ if (!window.GL_NOKEY && who) tour(); }, 1500);
-setInterval(function(){ if (!window.GL_NOKEY && !document.hidden && !rec && !gListen && !$('dlgbg').classList.contains('open')) load(); }, 20000);
+setInterval(function(){ if (!window.GL_NOKEY && !document.hidden && !rec && !gListen && !$('dlgbg').classList.contains('open') && !$('tourbg')) load(); }, 20000);
 document.addEventListener('visibilitychange', function(){ if (!window.GL_NOKEY && !document.hidden) load(); });
 </script>
 </body>
