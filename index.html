@@ -457,6 +457,11 @@ html[data-look="midnight"] .thumb{border-radius:2px;border:1px solid var(--line2
 .gcard .gdup{font-size:12.5px;font-weight:800;color:#c2410c;margin-top:4px}
 .gcard .gnop{font-size:12.5px;font-weight:700;color:var(--muted);margin-top:4px}
 .gcard select{margin-top:6px;font:inherit;font-size:14px;font-weight:700;border:2px solid var(--line);border-radius:999px;padding:5px 10px;background:var(--card);color:var(--ink)}
+/* GL1.17 fast open: the add box sits at the top, under the title, ready to type. */
+html .top .bar,html[data-look] .top .bar{position:static;background:none;padding:2px 12px 6px;z-index:auto}
+html.bartop main{padding-bottom:40px}
+html.bartop .ver{margin:10px 0 28px}
+.item.pending{opacity:.55}
 .ver{text-align:center;color:var(--muted);font-size:11.5px;font-weight:600;margin:-128px 0 136px;opacity:.75}
 </style>
 </head>
@@ -467,7 +472,7 @@ html[data-look="midnight"] .thumb{border-radius:2px;border:1px solid var(--line2
   <nav class="tabs" id="tabs"></nav>
 </div>
 <main id="list"></main>
-<div class="ver" id="ver">Our Lists GL1.16.1 &#xb7; updated Dec 4 2026</div>
+<div class="ver" id="ver">Our Lists GL1.17 &#xb7; updated Dec 17 2026</div>
 
 <div class="bar"><form id="f" autocomplete="off">
   <button type="button" class="round mic" id="mic" aria-label="Speak items">
@@ -519,7 +524,7 @@ var EXTRA_COLORS = ["#4f7cff","#8b5cf6","#14a7a0","#e05a9b","#3fa34d"];
 var WHO_COLOR = {"Lucas":"#3d8fe0","Brittany":"#a24fe0"};
 var state = {rows:[], order:[], lists:[], counts:{}, sorted:true, list:'Shopping', usuals:[]};
 var meals = null; var MEALS = 'Meals'; var CHAT = 'Chat'; var PRIV = 'Just me'; var chatData = null;
-var cur = 'Shopping'; try { cur = localStorage.getItem('gl_list') || 'Shopping'; } catch(e) {}
+var cur = 'Shopping'; // GL1.17: always open on Shopping (Lucas, Dec 17). Tabs still switch lists.
 var who = null; try { who = localStorage.getItem('gl_who'); } catch(e) {}
 var $ = function(id){ return document.getElementById(id); };
 
@@ -733,6 +738,8 @@ function render(){
   if (!state.sorted){ var pins = open.filter(isPinned); if (pins.length){ html += section('Pinned', pins, tone(listColor(cur)), E(0x1f4cc)); open = open.filter(function(r){ return !isPinned(r); }); } }
   if (!rows.length){ $('list').innerHTML = html + '<div class="empty"><b>'+(LK().noEmoji ? esc(LK().mark||'') : state.sorted?E(0x1f9fa):listEmoji(cur))+'</b>'+LK().empty(cur)+'</div>'; wireUsuals(); return; }
   if (state.sorted){
+    var pend = open.filter(function(r){ return /^tmp/.test(r.id); }); // GL1.17: just typed, shown on top until the server sorts it
+    if (pend.length){ html += section('Just added', pend, tone(listColor(cur)), E(0x2728)); open = open.filter(function(r){ return pend.indexOf(r) < 0; }); }
     var groups = {}; open.forEach(function(r){ (groups[r.category]=groups[r.category]||[]).push(r); });
     var cats = state.order.filter(function(c){return groups[c];}).concat(Object.keys(groups).filter(function(c){return state.order.indexOf(c)<0;}));
     html += cats.map(function(c){ return section(c, groups[c], tone(CAT_COLOR[c]||CAT_COLOR.Other), EMOJI[c]||E(0x1f6d2)); }).join('');
@@ -763,13 +770,16 @@ function section(title, items, color, emoji){
   return '<div class="section" style="--cc:'+color+'">'+(title?'<h2><span class="pill">'+(emoji?em(emoji):'')+esc(title)+'</span><span class="n">'+items.length+'</span></h2>':'')+'<div class="card">'+items.map(function(r){
     var meta = [whoDot(r.by), esc([r.by, r.source==='Web app'?'':r.source].filter(Boolean).join(' '+E(0xb7)+' '))].join('');
     var ic = r.checked ? tone(state.sorted ? (CAT_COLOR[r.category]||CAT_COLOR.Other) : listColor(cur)) : '';
-    return '<div class="item'+(r.checked?' done':'')+'"'+(ic?' style="--cc:'+ic+'"':'')+' data-id="'+esc(r.id)+'"><span class="box"></span>'+(r.ph?'<img class="thumb" data-ph="'+esc(r.id)+'" alt="">':'')+'<span class="name">'+esc(r.item)+((r.ph||r.source==='Link'||cur===PRIV)&&detOf(r)?'<span class="det">'+esc(detOf(r))+'</span>':'')+
+    return '<div class="item'+(r.checked?' done':'')+(/^tmp/.test(r.id)?' pending':'')+'"'+(ic?' style="--cc:'+ic+'"':'')+' data-id="'+esc(r.id)+'"><span class="box"></span>'+(r.ph?'<img class="thumb" data-ph="'+esc(r.id)+'" alt="">':'')+'<span class="name">'+esc(r.item)+((r.ph||r.source==='Link'||cur===PRIV)&&detOf(r)?'<span class="det">'+esc(detOf(r))+'</span>':'')+
       (meta?'<span class="meta">'+meta+'</span>':'')+'</span>'+
       '<button class="more" data-more="'+esc(r.id)+'" aria-label="Options">&#x22ef;</button></div>';
   }).join('')+'</div></div>';
 }
-function set(d){ if (d.list !== cur) return; state = d; render(); }
-function load(){ if (cur===MEALS) return call('apiMeals',KEY).then(setMeals).catch(fail); if (cur===CHAT) return call('apiChat',KEY).then(setChat).catch(fail); return call('apiGetList',KEY,cur).then(set).catch(fail); }
+function set(d){ if (d.list !== cur) return;
+  /* GL1.17: keep items still on their way to the server until the server copy has them. */
+  var t = state.rows.filter(function(r){ return /^tmp/.test(r.id) && !d.rows.some(function(x){ return !x.checked && x.item.toLowerCase() === r.item.toLowerCase(); }); });
+  state = d; if (add.pending && t.length) state.rows = state.rows.concat(t); render(); }
+function load(){ if (cur===MEALS) return call('apiMeals',KEY).then(setMeals).catch(fail); if (cur===CHAT) return call('apiChat',KEY).then(setChat).catch(fail); if (add.pending) return Promise.resolve(); return call('apiGetList',KEY,cur).then(set).catch(add.quiet ? function(e){ console.log(e); } : fail); }
 function setMeals(m){ if (cur!==MEALS) return; meals = m; if (m.lists) state.lists = m.lists; render(); }
 function renderMeals(){
   var m = meals; if (!m){ $('sub').textContent='Loading...'; $('list').innerHTML=''; return; }
@@ -907,8 +917,8 @@ $('list').addEventListener('click', function(e){
       if (v===null || v===undefined) return; if (v==='__clear') v = '';
       if (v===d.meal) return;
       call('apiMealSet',KEY,d.date,d.slot,d.for,v,who||'').then(setMeals).catch(fail); }); return; }
-  var m = e.target.closest('[data-more]'); if (m){ openSheet(m.getAttribute('data-more')); return; }
-  var it = e.target.closest('.item'); if (!it) return;
+  var m = e.target.closest('[data-more]'); if (m && /^tmp/.test(m.getAttribute('data-more'))) return; if (m){ openSheet(m.getAttribute('data-more')); return; }
+  var it = e.target.closest('.item'); if (!it) return; if (/^tmp/.test(it.dataset.id)) return;
   var r = state.rows.filter(function(x){return x.id===it.dataset.id;})[0]; if (!r) return;
   r.checked = !r.checked; render(); if (navigator.vibrate) navigator.vibrate(10);
   var again = document.querySelector('.item[data-id="'+r.id+'"]'); if (again) again.classList.add('pop');
@@ -923,8 +933,14 @@ function add(text){
   var lk = text.match(/https?:\/\/\S+/);
   if (lk && !state.sorted){ openBulk(text, cur); return; } // GL1.16: always preview (Lucas, Nov 22)
   if (lk){ addLink(cur, lk[0], text.replace(lk[0],'').trim()); return; }
-  toast('Adding...');
-  call('apiAdd',KEY,text,who||'',cur).then(function(d){ toast(d.msg); set(d.list); }).catch(fail);
+  /* GL1.17: show it on the list right away, then let the server sort it into its aisle. */
+  var list = cur, temps = text.split(/,| and /).map(function(x){ return x.trim(); }).filter(Boolean).map(function(x, i){
+    var seen = state.rows.filter(function(r){ return r.item.toLowerCase() === x.toLowerCase(); })[0];
+    return {item: x.charAt(0).toUpperCase() + x.slice(1), category: seen ? seen.category : 'Other', by: who||'', source: 'Web app', checked: false, id: 'tmp' + Date.now() + i}; });
+  state.rows = state.rows.concat(temps); render(); add.pending = (add.pending||0) + 1;
+  call('apiAdd',KEY,text,who||'',list).then(function(d){ add.pending--; if (d.msg) toast(d.msg); if (d.list) set(d.list); },
+    function(e){ add.pending--; if (cur === list){ state.rows = state.rows.filter(function(r){ return temps.indexOf(r) < 0; }); render(); }
+      if (!$('t').value) $('t').value = text; fail(e); });
 }
 /* GL1.14: shop links (Amazon or any shop): the server reads the page for name, picture and price. */
 function addLink(list, url, note){
@@ -1292,11 +1308,20 @@ function askWho(){
   $('sheet').querySelectorAll('[data-w]').forEach(function(b){ b.onclick=function(){ who=b.dataset.w; try{localStorage.setItem('gl_who',who);}catch(e){} closeSheet(); toast('Hi '+who+'! '+E(0x1f44b)); render(); setTimeout(tour, 600); }; });
 }
 
-if (!window.GL_NOKEY) { applyTheme(); load(); if (!who) askWho(); }
+/* GL1.17 fast open: add box at the top, saved list on screen at once, fresh copy fetched quietly. */
+function fastOpen(){ var top = document.querySelector('.top'), bar = document.querySelector('.bar'), hd = top && top.querySelector('header');
+  if (bar && hd && bar.parentNode !== top){ top.insertBefore(bar, hd.nextSibling); document.documentElement.classList.add('bartop'); }
+  var c = offGet('gl_c_' + cur), had = !!(c && c.rows && c.list === cur); if (had) set(c);
+  if (who && !$('tourbg')) try { $('t').focus({preventScroll: true}); } catch(e) {}
+  return had; }
+if (!window.GL_NOKEY) { applyTheme(); add.quiet = fastOpen(); load().then(function(){ add.quiet = false; }); if (!who) askWho(); }
 setTimeout(function(){ if (!window.GL_NOKEY && KEY) sharedLink(); }, 900);
 setTimeout(function(){ if (!window.GL_NOKEY && who) tour(); }, 1500);
 setInterval(function(){ if (!window.GL_NOKEY && !document.hidden && !rec && !gListen && !$('dlgbg').classList.contains('open') && !$('tourbg')) load(); }, 20000);
-document.addEventListener('visibilitychange', function(){ if (!window.GL_NOKEY && !document.hidden) load(); });
+document.addEventListener('visibilitychange', function(){ if (window.GL_NOKEY) return;
+  if (document.hidden){ fastOpen.hid = Date.now(); return; }
+  if (fastOpen.hid && Date.now() - fastOpen.hid > 5*60*1000 && cur !== 'Shopping' && !$('dlgbg').classList.contains('open')){ go('Shopping'); try { $('t').focus({preventScroll: true}); } catch(e) {} return; }
+  load(); });
 </script>
 </body>
 </html>
